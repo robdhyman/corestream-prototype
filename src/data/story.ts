@@ -5,7 +5,7 @@
 import raw from './case-03/case.json';
 import type { SuryadeepCase, Version, Proposal, Change } from './case-03/case.types';
 import type { Confidence, Listing } from './types';
-import { entityById } from './case';
+import { entityById, type OpenCase } from './case';
 
 export const story = raw as unknown as SuryadeepCase;
 
@@ -113,7 +113,18 @@ export function versionContent(id: VersionId, appliedP1?: Decisions): VersionCon
   }
 }
 
+/** An authored Insight (ticket 15) has one Version: everything in it, with its Unconfirmed Links drawn as such. */
+export function caseContent(c: OpenCase): VersionContent {
+  return {
+    id: 'v1', arrangement: 'radial', entityIds: new Set(c.entities.map((e) => e.id)), linkIds: new Set(c.links.map((l) => l.id)),
+    unconfirmed: new Set(c.links.filter((l) => l.confidence === 'low').map((l) => l.id)),
+    changed: new Set(), riskHigh: new Set(), listed: new Map(),
+  };
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-10-28T08:00:00Z' → '28 Oct' */
+export const dayMonth = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`;
 /** '2024-06-14' → 'Jun 2024' */
 export const monthYear = (iso: string) => `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 /** '2021-04-21' → '21 Apr 2021' */

@@ -196,7 +196,7 @@ export interface Update {
 }
 
 export interface FeedCard {
-  insightId?: Insight['id'];    // only the Suryadeep card opens; the rest are Feed filler from 117:5653
+  insightId?: string;           // 'ins-sury', or an authored Insight in ../insights (ticket 15)
   tag: string;
   title: string;
   place: string;

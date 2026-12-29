@@ -1,10 +1,11 @@
 // What the canvas draws for the current state: a Version's content plus the ghost diff of an open Proposal or of
 // Kharon's answer (ticket 02). Replaces the prototype's model(). Pure; memoise on the state slices it reads.
 
-import { caseData, linkById } from '../data/case';
+import { caseData, linkById, type OpenCase } from '../data/case';
+import type { TimelineMarker } from '../data/insights';
 import type { Entity, EntityMark, GraphMarks, LinkMark } from '../data/types';
 import { draftInsight, proposalById, story, versionContent, versionMeta, type ArrangementId, type VersionContent } from '../data/story';
-import { arrangementLocked, savedArrangement, type FlowState } from './flow';
+import { arrangementLocked, contentOf, openCase, savedArrangement, type FlowState } from './flow';
 
 export type LegendKey = 'added' | 'found' | 'hidden' | 'unconfirmed';
 
@@ -17,6 +18,8 @@ export interface GraphView {
   legend: { title: string; keys: LegendKey[] } | null;
   /** The timeline's heading: a pending Change's preview, the saved timeline, or a view-only look (ticket 14). */
   timelineHeading: string;
+  /** The dated lines on the timeline. A Link that starts or ends on one is lit. */
+  timelineMarkers: TimelineMarker[];
   /** What the camera frames; null keeps Figma's 100% home view. */
   focus: string[] | null;
   content: VersionContent;
@@ -25,7 +28,27 @@ export interface GraphView {
 const pathHidden = (id: 'path-ownership' | 'path-zhou') => story.exposure.paths.find((p) => p.id === id)!.hiddenLinkIds;
 const PATH_ENTITIES = ['sury', 'merid', 'hct', 'xpu', 'tianshan', 'xpzdc', 'zhou'];
 
+/** Where the polysilicon supplier leaves and the Grantham contract starts (ticket 02). */
+const SURY_MARKERS: TimelineMarker[] = [
+  { date: linkById.get('L12')?.endDate, label: 'Supplier leaves · May 2023', side: 'before' as const },
+  { date: linkById.get('L18')?.startDate, label: 'Grantham · Mar 2024', side: 'after' as const },
+].flatMap((m) => (m.date ? [{ ...m, date: m.date }] : []));
+
+/** An authored Insight's graph (ticket 15): all of its case, framed whole, with no ghost diff. */
+function caseView(s: FlowState, c: OpenCase): GraphView {
+  const content = contentOf(s);
+  return {
+    arrangement: s.viewArrangement ?? content.arrangement,
+    entities: c.entities, linkIds: content.linkIds, content,
+    marks: { entities: {}, links: Object.fromEntries([...content.unconfirmed].map((id): [string, LinkMark[]] => [id, ['unconfirmed']])) },
+    legend: null, focus: [...content.entityIds],
+    timelineHeading: `${versionMeta('v1').label} · Timeline Arrangement · view only`, timelineMarkers: c.markers,
+  };
+}
+
 export function graphView(s: FlowState): GraphView {
+  const open = openCase(s);
+  if (open) return caseView(s, open);
   const content = versionContent(s.viewing, s.appliedP1);
   const ents = new Set(content.entityIds), links = new Set(content.linkIds);
   const em: Record<string, EntityMark[]> = {}, lm: Record<string, LinkMark[]> = {};
@@ -103,7 +126,7 @@ export function graphView(s: FlowState): GraphView {
     arrangement, entities, linkIds: links, marks: { entities: em, links: lm }, legend,
     timelineHeading: s.openProposal && arrangement !== content.arrangement ? 'Preview · Timeline Arrangement · not saved'
       : `${versionMeta(s.viewing).label} · Timeline Arrangement${s.viewArrangement ? ' · view only' : ''}`,
-    focus, content,
+    timelineMarkers: SURY_MARKERS, focus, content,
   };
 }
 

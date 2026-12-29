@@ -6,15 +6,18 @@
 // Listings row and Related Insights (S9).
 
 import { useState, type ReactNode } from 'react';
-import { caseData, entityById, linkById } from '../data/case';
+import { caseData, entityById, linkById, subject } from '../data/case';
+import { age } from '../data/from-case-03';
 import type { Entity, Link } from '../data/types';
 import {
-  acceptedCount, dayMonthYear, draftInsight, proposalById, sentence, stamp, story, suryInsight, tagLabel, versionMeta, type VersionId,
+  acceptedCount, dayMonth, dayMonthYear, draftInsight, proposalById, sentence, stamp, story, suryInsight, tagLabel, versionMeta, type VersionId,
 } from '../data/story';
 import { linkLabel } from '../graph/geometry';
 import { hashId } from '../graph/layout';
 import { useApp, type PanelTab } from '../state/store';
+import { openCase } from '../state/flow';
 import { inVersion } from '../state/graphView';
+import { CLOCK } from './Feed';
 import { OUTLINE_PARA, sourceLine } from '../kharon/script';
 import { Confidence } from '../kharon/atoms';
 import { SelfCheckList, VersionChip } from '../kharon/Thread';
@@ -48,7 +51,8 @@ export function Panel() {
           );
         })}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* Keyed by card, so another Insight opens at its top. */}
+      <div key={state.feedId} className="min-h-0 flex-1 overflow-y-auto">
         {state.panelTab === 'insight' ? <InsightTab /> : state.panelTab === 'record' ? <RecordDetails /> : <History />}
       </div>
     </aside>
@@ -82,19 +86,21 @@ function VersionRow({ children }: { children: ReactNode }) {
 
 function InsightView() {
   const { state } = useApp();
-  const ins = caseData.insights.find((i) => i.id === 'ins-sury') ?? caseData.insights[0];
+  const open = openCase(state);
+  const ins = open ? { ...open.insight, dek: open.dek, body: open.body, time: age(open.insight.publishedAt, CLOCK[state.day]) }
+    : caseData.insights.find((i) => i.id === 'ins-sury') ?? caseData.insights[0];
   const v = state.viewing;
   return (
     <article className="flex flex-col gap-5 pb-8 pt-4">
       <VersionRow>
         <VersionChip label={versionMeta(v).label} tone={CHIP[v].tone} />
-        <span className="text-[12px] text-text-muted">{CHIP[v].by}</span>
+        <span className="text-[12px] text-text-muted">{open ? `Published · ${dayMonth(open.insight.publishedAt)}` : CHIP[v].by}</span>
       </VersionRow>
       <header className="flex flex-col gap-3 px-4 pb-3">
         <h1 className="text-h1 font-medium text-text">{ins.title}</h1>
         <p className="text-dek text-text">{ins.dek}</p>
       </header>
-      <MetaRow time={state.day === 3 ? '2d ago' : ins.time} place={ins.place} />
+      <MetaRow time={state.day === 3 && !open ? '2d ago' : ins.time} place={ins.place} />
       {(v === 'v3' || v === 'v4') && (
         <Callout title="Source update">XPU added to the US Entity List on 30 Oct. It settled the trust that holds 45% of Tarnwell. The text below was written for Version 1.</Callout>
       )}
@@ -228,6 +234,7 @@ function historyRow(v: VersionId, appliedP1?: Record<string, boolean>) {
 /** History (ticket 02): newest first on a vertical line; Branch B nests under Version 1 with an elbow. */
 function History() {
   const { state, dispatch } = useApp();
+  const open = openCase(state);
   const main = state.versions.filter((v) => versionMeta(v).line === 'main').reverse();
   const current = state.insightShown === 'version' ? state.viewing : 'v2';
   const rows: VersionId[] = main.flatMap((v) => (v === 'v1' && state.versions.includes('b1') ? ['b1' as const, v] : [v]));
@@ -239,7 +246,7 @@ function History() {
       </div>
       <ul className="flex flex-col px-3.5 pb-3 pt-1">
         {rows.map((v, i) => {
-          const branch = v === 'b1', cur = current === v, r = historyRow(v, state.appliedP1);
+          const branch = v === 'b1', cur = current === v, r = open ? { by: 'Published', sub: open.insight.author } : historyRow(v, state.appliedP1);
           const last = i === rows.length - 1;
           return (
             <li key={v} className={`relative grid grid-cols-[18px_1fr] gap-2 py-1.5 ${branch ? 'ml-[22px]' : ''}`}>
@@ -252,7 +259,7 @@ function History() {
                   {cur && <span className="rounded-xs border border-form-border bg-surface-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted">Viewing</span>}
                 </span>
                 <span className="text-[12px] text-text-muted">{r.by} · {r.sub}</span>
-                <span className="font-mono text-[10.5px] text-text-soft">{stamp(versionMeta(v).createdAt)}</span>
+                <span className="font-mono text-[10.5px] text-text-soft">{stamp(open?.insight.publishedAt ?? versionMeta(v).createdAt)}</span>
                 {v === 'v2' && state.appliedP1 && (
                   <ul className="mt-1 flex flex-col gap-0.5 pl-3.5 text-[11.5px] text-text-muted">
                     {proposalById('P1').changes.map((c) => <li key={c.id} className={state.appliedP1![c.id] ? '' : 'text-text-soft line-through'}>{c.label}</li>)}
@@ -272,7 +279,7 @@ function History() {
 function RecordDetails() {
   const { state } = useApp();
   if (state.selectedLink) return <LinkDetails link={linkById.get(state.selectedLink)!} />;
-  const e = entityById.get(state.selectedEntity ?? '') ?? caseData.entities.find((x) => x.isSubject)!;
+  const e = entityById.get(state.selectedEntity ?? '') ?? entityById.get(openCase(state)?.subjectId ?? subject.id)!;
   return <EntityDetails key={e.id} entity={e} />;
 }
 
@@ -285,6 +292,9 @@ function EntityTile({ e, size = 40 }: { e: Entity; size?: number }) {
   );
 }
 
+/** The body behind a list, short enough for the table. */
+const listingSource = (list: string) => (list.startsWith('OFAC') ? 'US Treasury' : list.startsWith('UFLPA') ? 'US DHS' : 'BIS');
+
 const recordId = (id: string) => `KH-${String(10000 + (hashId(id) % 90000))}`;
 
 function EntityDetails({ entity: base }: { entity: Entity }) {
@@ -295,7 +305,8 @@ function EntityDetails({ entity: base }: { entity: Entity }) {
   const found = !inVersion(view, e.id);
   const added = content.listed.get(e.id);
   // S9: after the Update, XPU sits in both Insights you've read ("Because: in 2 of your records").
-  const related = state.updateOpened && e.id === story.update.entityId ? [suryInsight, draftInsight] : [suryInsight];
+  const open = openCase(state);
+  const related = open ? [open.insight] : state.updateOpened && e.id === story.update.entityId ? [suryInsight, draftInsight] : [suryInsight];
   return (
     <div className="flex flex-col">
       <div className="flex items-start gap-3 px-4 pb-4 pt-5">
@@ -337,7 +348,7 @@ function EntityDetails({ entity: base }: { entity: Entity }) {
                     </tr>
                   )}
                   {e.listings?.map((l) => (
-                    <tr key={l.name}><td className="border-b border-surface-100 py-1.5">{l.name}</td><td className="border-b border-surface-100 py-1.5">{dayMonthYear(l.listingDate)}</td><td className="border-b border-surface-100 py-1.5">{l.name.startsWith('OFAC') ? 'US Treasury' : 'BIS'}</td></tr>
+                    <tr key={l.name}><td className="border-b border-surface-100 py-1.5">{l.name}</td><td className="border-b border-surface-100 py-1.5">{dayMonthYear(l.listingDate)}</td><td className="border-b border-surface-100 py-1.5">{listingSource(l.name)}</td></tr>
                   ))}
                 </tbody>
               </table>

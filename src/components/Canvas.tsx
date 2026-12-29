@@ -8,10 +8,10 @@ import { Graph } from '../graph/Graph';
 import { Timeline } from '../graph/Timeline';
 import { usePanZoom, type CameraTarget } from '../graph/usePanZoom';
 import { ArrangementToggle } from './ArrangementToggle';
-import { caseData, linkById } from '../data/case';
+import { allLinks, arrangementsOf, linkById } from '../data/case';
 import { CONFIDENCE_LABEL, shortName, versionMeta } from '../data/story';
 import { linkLabel } from '../graph/geometry';
-import { headVersion, initialState } from '../state/flow';
+import { headVersion, initialState, mainState, openCase } from '../state/flow';
 import { inVersion, type LegendKey } from '../state/graphView';
 import { useApp } from '../state/store';
 import { KGlyph, KMark } from '../kharon/KMark';
@@ -21,7 +21,8 @@ import { EntityHoverCard } from './EntityHoverCard';
 export function Canvas() {
   const { state, dispatch, view } = useApp();
   const stageRef = useRef<HTMLDivElement>(null);
-  const arrangement = caseData.arrangements.find((a) => a.id === view.arrangement) ?? caseData.arrangements[0];
+  const arrangements = arrangementsOf(openCase(state));
+  const arrangement = arrangements.find((a) => a.id === view.arrangement) ?? arrangements[0];
   const timeline = view.arrangement === 'timeline';
 
   const target = useMemo<CameraTarget>(() => {
@@ -45,7 +46,7 @@ export function Canvas() {
     if (at && !retargeted) reveal(at);
   }, [state.selectedEntity, target.key, arrangement, timeline, reveal]);
 
-  const links = useMemo(() => caseData.links.filter((l) => view.linkIds.has(l.id)), [view.linkIds]);
+  const links = useMemo(() => allLinks.filter((l) => view.linkIds.has(l.id)), [view.linkIds]);
 
   // Hover cards stay while the pointer travels from the mark into the card.
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -96,7 +97,7 @@ export function Canvas() {
       </div>
       {timeline && (
         <div className="absolute inset-0 px-6 pb-16 pt-16">
-          <Timeline linkIds={view.linkIds} heading={view.timelineHeading} selectedEntity={state.selectedEntity} peek={state.peek} onSelectEntity={(id) => dispatch({ type: 'selectEntity', id })} />
+          <Timeline linkIds={view.linkIds} heading={view.timelineHeading} markers={view.timelineMarkers} selectedEntity={state.selectedEntity} peek={state.peek} onSelectEntity={(id) => dispatch({ type: 'selectEntity', id })} />
         </div>
       )}
 
@@ -241,7 +242,7 @@ function KButton({ working, onClick }: { working: boolean; onClick: () => void }
 /** Prototype control, styled apart from the product: moves the story clock to the Update, or back to S1. */
 function StoryClock() {
   const { state, dispatch } = useApp();
-  const restart = state.versions.includes('v4');
+  const restart = mainState(state).versions.includes('v4'); // the golden flow is done, whichever Insight is open
   if (!(state.published && state.day === 1 && !state.toast) && !restart) return null;
   return (
     <button

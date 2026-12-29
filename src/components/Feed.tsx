@@ -11,14 +11,15 @@ import { useApp } from '../state/store';
 
 export type FeedCardView = FeedItem & { updated?: boolean; isNew?: boolean };
 
-const CLOCK = { 1: story.screens.find((s) => s.id === 'S1')!.clock, 3: story.screens.find((s) => s.id === 'S8')!.clock };
+/** The story clock Feed and Insight ages count back from. */
+export const CLOCK = { 1: story.screens.find((s) => s.id === 'S1')!.clock, 3: story.screens.find((s) => s.id === 'S8')!.clock };
 
 export function useFeedCards(): FeedCardView[] {
   const { state } = useApp();
   const clock = CLOCK[state.day];
   let cards: FeedCardView[] = caseData.feed.map((f) => {
     const src = story.feed.find((x) => x.title === f.title);
-    return { ...f, time: src ? age(src.publishedAt, clock) : f.time };
+    return { ...f, time: src ? age(src.publishedAt, clock) : f.time, unread: f.unread && !state.read.includes(f.id) };
   });
   if (state.published) {
     cards = [{

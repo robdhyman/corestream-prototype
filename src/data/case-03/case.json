@@ -1258,6 +1258,7 @@
       "inDemo": true
     },
     {
+      "insightId": "ins-kalliste",
       "tag": "Forced Labor",
       "title": "Bulk carrier renamed and reflagged twice in 90 days after listing of its former manager",
       "place": "Piraeus, GR",
@@ -1266,6 +1267,7 @@
       "inDemo": false
     },
     {
+      "insightId": "ins-thanh-lam",
       "tag": "Forced Labor",
       "title": "Textile exporter's largest customer added to UFLPA Entity List; three tier-2 suppliers share directors",
       "place": "Ho Chi Minh City, VN",
@@ -1274,6 +1276,7 @@
       "inDemo": false
     },
     {
+      "insightId": "ins-zarqa-bay",
       "tag": "Forced Labor",
       "title": "Minority stake in freight forwarder traced to a designated entity through two holding companies",
       "place": "Dubai, AE",
@@ -1281,6 +1284,7 @@
       "inDemo": false
     },
     {
+      "insightId": "ins-scheldemond",
       "tag": "Forced Labor",
       "title": "Customs broker fined after screening lapse; contract with regional port operator under review",
       "place": "Antwerp, BE",
@@ -1288,6 +1292,7 @@
       "inDemo": false
     },
     {
+      "insightId": "ins-karadere",
       "tag": "Forced Labor",
       "title": "Aluminium smelter's new offtake partner shares an address with a listed trading house",
       "place": "Istanbul, TR",
@@ -1295,6 +1300,7 @@
       "inDemo": false
     },
     {
+      "insightId": "ins-selasih",
       "tag": "Forced Labor",
       "title": "Recruitment agency named in audit supplied workers to two electronics plants in the watch set",
       "place": "Penang, MY",

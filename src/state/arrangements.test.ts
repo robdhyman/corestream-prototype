@@ -2,14 +2,11 @@
 // Seams: caseData.arrangements (where the Graph draws each Entity; an Entity with no position is not drawn) and
 // timelineRows (what the timeline draws). Versions 2–4 are checked for every set of Changes the user can accept in S4.
 import { describe, expect, it } from 'vitest';
-import { caseData, entityById, linkById } from '../data/case';
+import { caseData, linkById } from '../data/case';
 import { proposalById, versionContent, type Decisions, type VersionContent } from '../data/story';
-import { LABEL_GAP, LABEL_LINE, NODE_SIZE, wrapLabel } from '../graph/geometry';
 import { timelineRows } from '../graph/Timeline';
-import type { Point } from '../data/types';
+import { R, crosses, footprint, hit, toSegment } from './support/collisions';
 
-const R = NODE_SIZE / 2;
-const CHAR = 6.6; // IBM Plex Mono 11 px advances 0.6 em
 const P1 = proposalById('P1').changes.map((c) => c.id);
 
 /** Every non-empty set of P1 Changes the user can accept. */
@@ -23,36 +20,6 @@ const versions: { name: string; content: VersionContent }[] = [
     name: `${id} (${P1.filter((c) => d[c]).join('+')})`, content: versionContent(id, d),
   }))),
 ];
-
-type Box = { x0: number; y0: number; x1: number; y1: number };
-/** An Entity's footprint: its node and its label block. */
-function footprint(id: string, p: Point): Box[] {
-  const e = entityById.get(id)!;
-  const lines = wrapLabel(e);
-  const w = Math.max(...lines.map((l) => l.length)) * CHAR;
-  const top = p.y + R + LABEL_GAP + (e.isSubject ? 2.5 : 0);
-  return [
-    { x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R },
-    { x0: p.x - w / 2, y0: top, x1: p.x + w / 2, y1: top + lines.length * LABEL_LINE },
-  ];
-}
-const hit = (a: Box, b: Box, gap = 4) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
-
-/** Distance from p to the segment ab. */
-function toSegment(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
-/** Does the segment ab cross the box? Sampled every 2 px, which is finer than any gap that would read. */
-function crosses(box: Box, a: Point, b: Point): boolean {
-  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2);
-  for (let i = 0; i <= n; i++) {
-    const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n;
-    if (x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1) return true;
-  }
-  return false;
-}
 
 describe.each(['radial', 'ownership'])('the %s Arrangement', (id) => {
   const arrangement = caseData.arrangements.find((a) => a.id === id)!;

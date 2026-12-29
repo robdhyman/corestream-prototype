@@ -1,8 +1,8 @@
 // Kharon's script. There is no model behind Kharon in the prototype: typed prompts are matched here, and anything
 // off the script gets a polite, in-scope reply (ticket 09). Copy follows ticket 02's variant D and ticket 03's case.json.
 
-import type { Source } from '../data/types';
-import { caseData, entityById } from '../data/case';
+import type { Entity, Source } from '../data/types';
+import { caseData, entityById, type OpenCase } from '../data/case';
 import { monthYear, story, type VersionId } from '../data/story';
 
 export interface Step { title: string; detail: string }
@@ -55,6 +55,11 @@ export const CANT = {
     lead: "I couldn't confirm it.",
     body: "The BVI register lists Tarnwell's directors by name and a service address only, with no ID or date of birth. That doesn't settle whether this Zhou Ming is the XPU dean, so the Link stays Unconfirmed.",
     checked: 'Checked: BVI register of directors, filed 2024',
+  },
+  /** On an authored Insight (ticket 15): only what the script can answer there. */
+  offCase: {
+    lead: "I can't answer that from this Insight.",
+    body: 'I can tell you who an Entity is linked to, and what supports a Link. Hover either one on the graph to ask.',
   },
   offScript: {
     lead: "I can't answer that from this Insight.",
@@ -119,8 +124,9 @@ export const ASK_LINK_PROMPT = 'What supports this Link?';
 
 const norm = (t: string) => t.toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+$/g, '').replace(/\s+/g, ' ').trim();
 
-export function route(text: string, focusLink: string | null): Intent {
+export function route(text: string, focusLink: string | null, open?: OpenCase): Intent {
   const p = norm(text);
+  if (open) return routeLinks(p, focusLink, open.entities); // an authored Insight has no Proposals, Versions or drafts
   if (p === 'continue tracing') return { kind: 'continueTrace' };
   if (p.startsWith('start over')) return { kind: 'startOver' };
   if (p.includes('show as unconfirmed')) return { kind: 'showUnconfirmed' };
@@ -133,10 +139,15 @@ export function route(text: string, focusLink: string | null): Intent {
   if (p.includes('timeline')) return { kind: 'timeline' };
   if (p.includes('insight you published')) return { kind: 'openPublished' };
   if (p.includes('who controls tarnwell') || p.includes('behind tarnwell') || p === 'who controls tarnwell holdings') return { kind: 'trace' };
+  return routeLinks(p, focusLink, caseData.entities);
+}
+
+/** The two questions every Insight can answer: who an Entity is linked to, and what supports a Link. */
+function routeLinks(p: string, focusLink: string | null, entities: Entity[]): Intent {
   if (p === norm(ASK_LINK_PROMPT) && focusLink) return { kind: 'linkSources', linkId: focusLink };
   const linked = p.match(/^who is (.+) linked to$/);
   if (linked) {
-    const e = caseData.entities.find((x) => norm(x.shortName ?? x.name) === linked[1] || norm(x.name) === linked[1]);
+    const e = entities.find((x) => norm(x.shortName ?? x.name) === linked[1] || norm(x.name) === linked[1]);
     if (e) return e.id === 'merid' ? { kind: 'trace' } : { kind: 'links', entityId: e.id };
   }
   return { kind: 'offScript' };

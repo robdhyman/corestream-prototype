@@ -6,6 +6,7 @@
 
 import { versionMeta, type ArrangementId } from '../data/story';
 import { arrangementToggle } from '../state/graphView';
+import { mainState } from '../state/flow';
 import { useApp } from '../state/store';
 
 const OPTIONS: { id: ArrangementId; label: string }[] = [
@@ -24,7 +25,7 @@ export function ArrangementToggle() {
   const t = arrangementToggle(state, view);
   const version = versionMeta(state.viewing).label;
   // Sit above the ghost-diff legend and the prototype's story-clock pill (Canvas.tsx StoryClock) when they show.
-  const clock = (state.published && state.day === 1 && !state.toast) || state.versions.includes('v4');
+  const clock = (state.published && state.day === 1 && !state.toast) || mainState(state).versions.includes('v4');
   const bottom = 16 + (view.legend ? 38 : 0) + (clock ? 46 : 0);
 
   return (

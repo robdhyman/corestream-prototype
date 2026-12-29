@@ -2,9 +2,9 @@
 // bubble on the right, then Kharon's reply under its mark, each headed with who and when, with a rule between
 // exchanges. One renderer per Turn kind from state/flow.ts.
 
-import { caseData, linkById } from '../data/case';
+import { entityById, linkById } from '../data/case';
 import { draftInsight, proposalById, shortName, stamp, story, versionMeta } from '../data/story';
-import type { Turn } from '../state/flow';
+import { openCase, type Turn } from '../state/flow';
 import { useApp } from '../state/store';
 import { CANT, EXPOSURE_LEAD, PATHS, SELF_CHECKS, STOPPED_HAD, UPDATE_PATH, ZHOU_DOUBT } from './script';
 import { Box, Btn, Confidence, Lead, Meta, Note, SourceLine, Src } from './atoms';
@@ -148,7 +148,7 @@ function Exposure({ compact, index }: { compact: boolean; index: number }) {
 
 /** Ask Kharon on any other Entity: its Links in this Version, each with a label and a source. */
 function LinksAnswer({ entityId, linkIds }: { entityId: string; linkIds: string[] }) {
-  const listedNear = linkIds.some((id) => { const l = linkById.get(id)!; const o = l.source === entityId ? l.target : l.source; return caseData.entities.find((e) => e.id === o)?.listings?.length; });
+  const listedNear = linkIds.some((id) => { const l = linkById.get(id)!; const o = l.source === entityId ? l.target : l.source; return entityById.get(o)?.listings?.length; });
   return (
     <div className="flex flex-col gap-2">
       <Lead>
@@ -168,13 +168,16 @@ function LinksAnswer({ entityId, linkIds }: { entityId: string; linkIds: string[
   );
 }
 
+/** A Link's detail inside a sentence: 'Owns 62%' → 'owns 62%'. Names and acronyms keep their capitals. */
+const midSentence = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+
 /** Ask Kharon on a Link: what supports it, source by source. */
 function LinkSources({ linkId }: { linkId: string }) {
   const l = linkById.get(linkId)!;
   return (
     <div className="flex flex-col gap-2">
       <Lead>
-        {shortName(l.source)} → {shortName(l.target)}, {l.detail.toLowerCase()}: {l.confidence === 'low' ? 'no record ties it.' : l.confidence === 'medium' ? 'the sources support it, but none states it in full.' : 'a record states it directly.'}
+        {shortName(l.source)} → {shortName(l.target)}, {midSentence(l.detail)}: {l.confidence === 'low' ? 'no record ties it.' : l.confidence === 'medium' ? 'the sources support it, but none states it in full.' : 'a record states it directly.'}
       </Lead>
       {l.confidence && <span><Confidence c={l.confidence} /></span>}
       {l.sources?.map((s) => (
@@ -189,7 +192,8 @@ function LinkSources({ linkId }: { linkId: string }) {
 }
 
 function Cant({ reason }: { reason: 'bvi' | 'offScript' }) {
-  const c = reason === 'bvi' ? CANT.bvi : CANT.offScript;
+  const { state } = useApp();
+  const c = reason === 'bvi' ? CANT.bvi : openCase(state) ? CANT.offCase : CANT.offScript;
   return (
     <Box tone="muted">
       <p className="text-[12.5px] font-semibold leading-[1.4]">{c.lead}</p>

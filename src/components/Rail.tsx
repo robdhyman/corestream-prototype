@@ -1,5 +1,6 @@
 // Feed rail (ticket 02): while Kharon is open the Feed collapses to 48 px of card stubs (risk-tag colour, unread dot,
-// Updated tint, selected outline), so S8's Updated state shows even when collapsed. Clicking brings the Feed back.
+// Updated tint, selected outline), so S8's Updated state shows even when collapsed. A stub opens its card's Insight
+// with Kharon still open (ticket 15); the list button brings the Feed back.
 
 import { useApp } from '../state/store';
 import { useFeedCards } from './Feed';
@@ -19,7 +20,9 @@ export function Rail() {
             key={c.id}
             type="button"
             title={c.title}
-            onClick={back}
+            aria-label={c.title}
+            aria-current={state.feedId === c.id || undefined}
+            onClick={() => dispatch({ type: 'selectFeed', id: c.id })}
             className={`relative flex h-[26px] w-8 flex-col justify-center gap-[3px] rounded bg-white ${state.feedId === c.id ? 'border-2 border-primary px-1' : 'border border-content-border px-[5px]'}`}
           >
             <i className={`block h-[3px] w-3.5 rounded-[1px] ${c.updated ? 'bg-tag-info' : c.severity === 'danger' ? 'bg-tag-danger' : 'bg-tag-warn'}`} />

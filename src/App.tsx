@@ -7,6 +7,7 @@ import { Rail } from './components/Rail';
 import { Canvas } from './components/Canvas';
 import { Panel } from './components/Panel';
 import { Kharon } from './kharon/Kharon';
+import { openCase } from './state/flow';
 import { AppProvider, useApp } from './state/store';
 
 export default function App() {
@@ -23,7 +24,7 @@ function Shell() {
     <div className="flex h-full min-w-[1280px] flex-col">
       <Header />
       <div className="flex min-h-0 flex-1">
-        {state.kharonOpen ? <><Rail /><Kharon /></> : <Feed />}
+        {state.kharonOpen ? <><Rail /><Kharon key={openCase(state)?.feedId ?? 'main'} /></> : <Feed />}
         <Canvas />
         <Panel />
       </div>

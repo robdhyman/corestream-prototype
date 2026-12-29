@@ -3,10 +3,10 @@
 // runStep / runFinish / genTick actions that state/store.tsx schedules. Scenes for the dry run are replays of
 // the same Actions (./scenes.ts), so jumping to S5 lands exactly where clicking through would.
 
-import { caseData } from '../data/case';
+import { allLinks, caseByFeedId, caseData, type OpenCase } from '../data/case';
 import {
-  acceptedCount, allAccepted, proposalById, shortName, story, versionContent, versionMeta,
-  type ArrangementId, type Decisions, type ProposalId, type VersionId,
+  acceptedCount, allAccepted, caseContent, proposalById, shortName, story, versionContent, versionMeta,
+  type ArrangementId, type Decisions, type ProposalId, type VersionContent, type VersionId,
 } from '../data/story';
 import {
   BVI_STEPS, NOTES, PROPOSE_QUESTION, PROPOSE_STEPS, TRACE_QUESTION, TRACE_STEPS,
@@ -42,7 +42,12 @@ export interface Run { steps: Step[]; done: number; pace: number; then: Then; pr
 export type GenStage = 'outline' | 'draft' | 'check' | 'ready' | 'published';
 
 export interface FlowState {
+  /** The open card. An authored Insight's card (ticket 15) also decides which case the canvas, panel and Kharon read. */
   feedId: string;
+  /** Cards opened so far: their unread dot stays cleared. */
+  read: string[];
+  /** Ticket 15: the state of each Insight you've left, by caseKey, so going back finds it as it was. */
+  parked: Record<string, FlowState>;
   panelTab: PanelTab;
   selectedEntity: string | null;
   selectedLink: string | null;
@@ -116,6 +121,8 @@ const SURY_FEED_ID = caseData.feed.find((f) => f.insightId === 'ins-sury')!.id;
 
 export const initialState: FlowState = {
   feedId: SURY_FEED_ID,
+  read: [],
+  parked: {},
   panelTab: 'insight',
   selectedEntity: null,
   selectedLink: null,
@@ -153,7 +160,51 @@ export const headVersion = (s: FlowState): VersionId => [...s.versions].reverse(
 const answered = (s: FlowState) => s.turns.some((t) => t.kind === 'exposure');
 const uniq = (xs: string[]) => [...new Set(xs)];
 
+// ---------- which Insight is open (ticket 15) ----------
+
+/** The Suryadeep case holds two cards: its own Insight and the one published from it. */
+const MAIN = 'main';
+const caseKey = (feedId: string) => (caseByFeedId.has(feedId) ? feedId : MAIN);
+
+/** The authored Insight that is open, or undefined on the Suryadeep case. */
+export const openCase = (s: FlowState): OpenCase | undefined => caseByFeedId.get(s.feedId);
+/** The golden flow's own state, whichever Insight is open. */
+export const mainState = (s: FlowState): FlowState => s.parked[MAIN] ?? s;
+/** What the open Insight holds in the Version being viewed. */
+export function contentOf(s: FlowState): VersionContent {
+  const c = openCase(s);
+  return c ? caseContent(c) : versionContent(s.viewing, s.appliedP1);
+}
+
+/**
+ * Open the case a card belongs to. The one you leave is parked whole, thread and Kharon's run included, and comes back
+ * as it was: a run or a draft waits while its Insight is away. What belongs to the shell (the Feed, the day, the bell,
+ * whether Kharon's column is open) carries over instead.
+ */
+function openCaseOf(s: FlowState, feedId: string): FlowState {
+  const from = caseKey(s.feedId), to = caseKey(feedId);
+  if (from === to) return s;
+  const { [to]: before, ...rest } = s.parked;
+  const back: FlowState = {
+    ...(before ?? { ...initialState, feedId }),
+    parked: { ...rest, [from]: { ...s, parked: {}, hoverCard: null, peek: null } },
+    read: s.read, published: s.published, day: s.day, bell: s.bell, updateOpened: s.updateOpened, noticeOpen: s.noticeOpen, toast: s.toast,
+  };
+  return back.kharonOpen === s.kharonOpen ? back : toggleKharon(back);
+}
+
+/** On an authored Insight Kharon answers about its Links, so it offers the Subject first, then its risk Entities. */
+function nextCasePrompts(s: FlowState, c: OpenCase): string[] {
+  const asked = new Set(s.turns.map((t) => (t.kind === 'links' ? t.entityId : null)));
+  const next = [c.subjectId, ...c.entities.filter((e) => e.tier === 'risk').map((e) => e.id)].find((id) => !asked.has(id));
+  return next ? [askEntityPrompt(next)] : [];
+}
+
 /** The next in-scope step, offered after an off-script message. */
+function nextPrompts(s: FlowState): string[] {
+  const c = openCase(s);
+  return c ? nextCasePrompts(s, c) : [nextPrompt(s)];
+}
 function nextPrompt(s: FlowState): string {
   if (s.updateOpened) return 'Open the Insight you published';
   if (!s.versions.includes('v2')) return answered(s) ? 'Add this path to the Insight' : TRACE_QUESTION;
@@ -229,13 +280,14 @@ function finishRun(s: FlowState): FlowState {
       };
     }
     case 'links': {
-      const content = versionContent(base.viewing, base.appliedP1);
+      const content = contentOf(base);
       const id = r.then.entityId;
-      const linkIds = caseData.links.filter((l) => content.linkIds.has(l.id) && (l.source === id || l.target === id)).map((l) => l.id);
-      return { ...push(base, { kind: 'links', entityId: id, linkIds }), prompts: uniq([nextPrompt(base)]) };
+      const linkIds = allLinks.filter((l) => content.linkIds.has(l.id) && (l.source === id || l.target === id)).map((l) => l.id);
+      const said = push(base, { kind: 'links', entityId: id, linkIds });
+      return { ...said, prompts: nextPrompts(said) };
     }
     case 'linkSources':
-      return { ...push(base, { kind: 'linkSources', linkId: r.then.linkId }), prompts: uniq([nextPrompt(base)]) };
+      return { ...push(base, { kind: 'linkSources', linkId: r.then.linkId }), prompts: nextPrompts(base) };
   }
 }
 
@@ -247,7 +299,7 @@ function offerBranch(s: FlowState): FlowState {
 }
 
 function openVersion(s0: FlowState, v: VersionId): FlowState {
-  if (!s0.versions.includes(v)) return s0;
+  if (!s0.versions.includes(v) || openCase(s0)) return s0; // an authored Insight has the one Version
   const s = setAside(stopRun(s0, false));
   const base: FlowState = { ...s, viewing: v, insightShown: 'version', answerGhost: false, feedId: SURY_FEED_ID };
   // S6: the first time Version 1 is opened after Version 2 exists, Kharon offers the timeline as a Branch.
@@ -257,7 +309,7 @@ function openVersion(s0: FlowState, v: VersionId): FlowState {
 }
 
 /** The Arrangement the viewed Version was saved with. Only a Proposal's Arrangement Change alters it. */
-export const savedArrangement = (s: FlowState): ArrangementId => versionContent(s.viewing, s.appliedP1).arrangement;
+export const savedArrangement = (s: FlowState): ArrangementId => contentOf(s).arrangement;
 
 /**
  * Why the Arrangement toggle is unavailable, or null (ticket 14). While Kharon works, and while a Proposal's ghost
@@ -327,7 +379,7 @@ function intent(s: FlowState, text: string, i: Intent): FlowState {
 }
 
 function offScript(s: FlowState, text: string): FlowState {
-  return { ...push(s, question(s, text), { kind: 'cant', reason: 'offScript' }), kharonOpen: true, prompts: uniq([nextPrompt(s), ...s.prompts]).slice(0, 3) };
+  return { ...push(s, question(s, text), { kind: 'cant', reason: 'offScript' }), kharonOpen: true, prompts: uniq([...nextPrompts(s), ...s.prompts]).slice(0, 3) };
 }
 
 function accept(s: FlowState, p: ProposalId): FlowState {
@@ -363,9 +415,16 @@ function rejectAll(s: FlowState, p: ProposalId): FlowState {
  */
 export function reducer(s: FlowState, a: Action): FlowState {
   const next = step(s, a);
-  if (!next.viewArrangement) return next;
+  if (!next.viewArrangement || openCase(next) !== openCase(s)) return next; // another Insight keeps its own choice
   const flowMoved = next.viewing !== s.viewing || savedArrangement(next) !== savedArrangement(s) || !!arrangementLocked(next);
   return flowMoved ? { ...next, viewArrangement: null } : next;
+}
+
+function toggleKharon(s: FlowState): FlowState {
+  if (s.kharonOpen) return { ...stopRun(s, true), kharonOpen: false, reviewOpen: false };
+  const c = openCase(s);
+  const prompts = !s.turns.length && !s.prompts.length ? (c ? nextCasePrompts(s, c) : [TRACE_QUESTION]) : s.prompts;
+  return { ...s, kharonOpen: true, prompts, hoverCard: null };
 }
 
 function step(s: FlowState, a: Action): FlowState {
@@ -378,10 +437,16 @@ function step(s: FlowState, a: Action): FlowState {
     case 'hover': return { ...s, hoverCard: a.card };
     case 'peek': return { ...s, peek: a.id };
     case 'selectFeed': {
+      if (!s.read.includes(a.id)) return step({ ...s, read: [...s.read, a.id] }, a);
+      if (caseKey(a.id) !== caseKey(s.feedId)) {
+        const opened = openCaseOf(s, a.id);
+        return openCase(opened) ? opened : step(opened, a);
+      }
       if (s.updateOpened === false && s.day === 3 && (a.id === SURY_FEED_ID || a.id === PUBLISHED_FEED_ID)) return reducer(s, { type: 'openUpdate' });
       if (a.id === PUBLISHED_FEED_ID) return { ...s, feedId: a.id, insightShown: 'published', panelTab: 'insight' };
-      if (a.id === SURY_FEED_ID) return { ...s, feedId: a.id, insightShown: 'version', panelTab: 'insight' };
-      return { ...s, feedId: a.id }; // filler cards only take the active state
+      // A draft being written stays on show: its Publish button is the only way on from S7.
+      if (a.id === SURY_FEED_ID) return { ...s, feedId: a.id, insightShown: s.insightShown === 'draft' ? 'draft' : 'version', panelTab: 'insight' };
+      return { ...s, feedId: a.id, panelTab: 'insight' };
     }
 
     // Ticket 16: the hover card's question box sends what was typed; the Link card's button sends the scripted prompt.
@@ -392,15 +457,11 @@ function step(s: FlowState, a: Action): FlowState {
       if (a.focus.kind === 'link') return reducer({ ...opened, selectedLink: a.focus.id, selectedEntity: null, panelTab: 'record' }, { type: 'send', text });
       return reducer({ ...opened, selectedEntity: a.focus.id, selectedLink: null, panelTab: 'record' }, { type: 'send', text });
     }
-    case 'toggleKharon': {
-      if (s.kharonOpen) return { ...stopRun(s, true), kharonOpen: false, reviewOpen: false };
-      const prompts = !s.turns.length && !s.prompts.length ? [TRACE_QUESTION] : s.prompts;
-      return { ...s, kharonOpen: true, prompts, hoverCard: null };
-    }
+    case 'toggleKharon': return toggleKharon(s);
     case 'send': {
       const text = a.text.trim();
       if (!text) return s;
-      return intent(s, text, route(text, s.focus?.kind === 'link' ? s.focus.id : null));
+      return intent(s, text, route(text, s.focus?.kind === 'link' ? s.focus.id : null, openCase(s)));
     }
     case 'runStep': {
       const r = s.run; if (!r || r.done >= r.steps.length) return s;
@@ -445,12 +506,14 @@ function step(s: FlowState, a: Action): FlowState {
 
     case 'skipAhead': {
       if (!s.published || s.day === 3) return s;
+      if (openCase(s)) return step(openCaseOf(s, SURY_FEED_ID), a); // the Update lands on the Suryadeep case
       const settled = setAside(stopRun(s, false));
       return { ...settled, day: 3, bell: 1, kharonOpen: false, feedId: SURY_FEED_ID, viewing: headVersion(settled), insightShown: 'version', panelTab: 'insight', selectedEntity: null, selectedLink: null, toast: null };
     }
     case 'toggleNotice': return { ...s, noticeOpen: !s.noticeOpen };
     case 'openUpdate': {
       if (s.day !== 3) return s;
+      if (openCase(s)) return step(openCaseOf(s, SURY_FEED_ID), a);
       if (s.updateOpened) return { ...s, noticeOpen: false, feedId: SURY_FEED_ID, viewing: headVersion(s), insightShown: 'version' };
       const settled = setAside(stopRun(s, false));
       return {

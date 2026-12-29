@@ -3,14 +3,18 @@
 // the composer. A Proposal with 2+ Changes takes the whole column for review.
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { linkById } from '../data/case';
+import { linkById, subject } from '../data/case';
 import { proposalById, shortName, fullName, versionMeta } from '../data/story';
+import { openCase, type FlowState } from '../state/flow';
 import { useApp } from '../state/store';
 import { Btn, Note } from './atoms';
 // The head's mark (Figma hf/Kharon head 2246:13290, Rob 11:03): the charcoal ferryman with mist waves, not the orange badge.
 import kHead from './mascot/k-head-charcoal.svg';
 import { Bars, ExchangeView, bylineTime, exchanges } from './Thread';
 import { Review, Tray } from './Review';
+
+/** What Kharon calls the open Insight: its Subject's short name. */
+const insightName = (s: FlowState) => `${shortName(openCase(s)?.subjectId ?? subject.id)} Insight`;
 
 export function Kharon() {
   const { state, dispatch } = useApp();
@@ -23,7 +27,7 @@ export function Kharon() {
         <img src={kHead} alt="" aria-hidden width={28} height={28} className="block shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="text-[14px] font-medium leading-[1.1]">Kharon Intelligence</div>
-          <div className="mt-0.5 font-mono text-[10px] text-text-soft">{state.run ? 'Working' : 'Suryadeep Insight'}</div>
+          <div className="mt-0.5 font-mono text-[10px] text-text-soft">{state.run ? 'Working' : insightName(state)}</div>
         </div>
         <button type="button" aria-label="Close Kharon" onClick={() => dispatch({ type: 'toggleKharon' })} className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-surface-100">
           <i className="pi pi-times !text-[13px]" aria-hidden />
@@ -85,7 +89,7 @@ function ThreadBody() {
       )}
       {state.turns.length
         ? exchanges(state.turns).map((ex, n, all) => <ExchangeView key={n} ex={ex} time={bylineTime(ex.at, all[n - 1]?.at)} first={n === 0} />)
-        : <Note>Kharon answers from this Insight's sources and proposes Changes you accept or reject. Nothing changes until you do.</Note>}
+        : <Note>{openCase(state) ? "Kharon answers from this Insight's Links and their sources." : "Kharon answers from this Insight's sources and proposes Changes you accept or reject. Nothing changes until you do."}</Note>}
       <div ref={spacer} aria-hidden className="-mt-3.5 shrink-0" />
     </div>
   );
@@ -105,7 +109,7 @@ function Composer() {
       className="flex flex-col gap-1 rounded-md border border-form-border bg-white px-2 py-1.5 focus-within:border-primary"
     >
       <div className="flex flex-wrap gap-1">
-        {[focus, `Suryadeep Insight · ${version}`].filter(Boolean).map((c) => (
+        {[focus, `${insightName(state)} · ${version}`].filter(Boolean).map((c) => (
           <span key={c} className="rounded-xs bg-focus-fill px-[5px] py-1 font-mono text-[10px] font-medium leading-none text-primary-active">{c}</span>
         ))}
       </div>
